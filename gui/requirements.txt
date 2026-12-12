@@ -1,0 +1,11 @@
+# Part D - GUI dependencies
+# Keep scikit-learn pinned to the training version so the .pkl models load correctly.
+streamlit==1.68.0
+scikit-learn==1.9.1
+pandas==3.1.1
+numpy==2.5.5
+joblib==1.6.0
+Pillow==12.3.0
+nltk==3.10.4
+opencv-python-headless==5.1.0.95
+scikit-image==0.26.0
