@@ -1,13 +1,3 @@
-"""
-Part D - GUI for the Machine Learning project.
-
-Run from the repository root (the ML_Project_GUI folder):
-    streamlit run gui/app.py
-
-The app only LOADS the models trained in Part A (numerical regression) and
-Part C (text classification). Nothing is trained or fitted here.
-"""
-
 from pathlib import Path
 import re
 import sys
@@ -37,6 +27,8 @@ PART_B_FILES = {
     "logistic": PART_B_DIR / "models" / "logistic_regression.pkl",
     "knn": PART_B_DIR / "models" / "knn.pkl",
     "ensemble": PART_B_DIR / "models" / "ensemble.pkl",
+    # HOG PCA is part of the final 468-feature vector, so it is required.
+    "hog_pca": PART_B_DIR / "models" / "hog_pca.pkl",
 }
 PART_B_KMEANS_FILES = {
     "kmeans": PART_B_DIR / "models" / "kmeans.pkl",
@@ -204,9 +196,19 @@ def decode_image(raw: bytes):
     return image.astype(np.float32) / 255.0
 
 
-def image_features(image: np.ndarray) -> np.ndarray:
-    """418 features = 2 x HSV-region histograms (256) + 3x3 LBP grid (162)."""
-    return np.hstack([fe.hsv_regions([image]), fe.lbp_grid([image])])
+def image_features(image: np.ndarray, hog_pca) -> np.ndarray:
+    """468 features = HOG PCA (50) + joint HSV histogram (256) + 3x3 LBP grid (162).
+
+    The order must match the Part B notebook:
+    ["HOG PCA", "HSV Joint", "LBP Grid"].
+    """
+    return np.hstack(
+        [
+            hog_pca.transform(fe.extract_hog_features([image])),
+            fe.hsv_joint([image]),
+            fe.lbp_grid([image]),
+        ]
+    )
 
 
 def kmeans_features(image: np.ndarray, models: dict) -> np.ndarray:
@@ -228,8 +230,8 @@ def render_part_b() -> None:
     st.header("Part B - Flower image classification")
     st.caption(
         "Five flower classes: daisy, dandelion, rose, sunflower, tulip. The upload is "
-        "resized to 224x224, converted to HSV-region colour histograms plus an LBP "
-        "texture grid (418 features), then classified."
+        "resized to 224x224, converted to HOG shape features (reduced with PCA), a joint "
+        "HSV colour histogram and an LBP texture grid (468 features), then classified."
     )
 
     missing = missing_files(PART_B_FILES)
@@ -260,9 +262,9 @@ def render_part_b() -> None:
         st.image(image, caption="Resized input (224x224)", width=260)
     with right:
         st.write("**Models compared**")
-        st.write("- Logistic Regression")
+        st.write("- Logistic Regression (C=10)")
         st.write("- KNN (k=17, distance-weighted)")
-        st.write("- Ensemble (soft voting, weights 1:2)")
+        st.write("- Ensemble (soft voting, weights 2:1)")
         st.write("- K-Means (unsupervised)")
 
     if not st.button("Classify image", type="primary"):
@@ -270,7 +272,7 @@ def render_part_b() -> None:
         return
 
     with st.spinner("Extracting features and classifying... (the first run also loads the PCA models)"):
-        features = image_features(image)
+        features = image_features(image, models["hog_pca"])
         predictions = {
             "Logistic Regression": str(models["logistic"].predict(features)[0]),
             "KNN (k=17)": str(models["knn"].predict(features)[0]),
@@ -297,7 +299,10 @@ def render_part_b() -> None:
     )
 
     with st.expander("Details"):
-        st.write(f"Feature vector: **{features.shape[1]}** values = 256 HSV-region + 162 LBP-grid")
+        st.write(
+            f"Feature vector: **{features.shape[1]}** values = "
+            "50 HOG-PCA + 256 HSV-joint + 162 LBP-grid"
+        )
         if kmeans_result is not None:
             cluster, mapped = kmeans_result
             st.write(f"K-Means cluster: **{cluster}** -> mapped label: **{mapped.capitalize()}**")
